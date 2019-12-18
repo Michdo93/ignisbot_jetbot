@@ -8,6 +8,7 @@ import rospy
 import rospkg
 from std_srvs.srv import SetBool, SetBoolRequest, SetBoolResponse
 import cv2
+import numpy as np
 from std_msgs.msg import Float64
 # Imports for TRaining
 import torch
@@ -17,10 +18,13 @@ import torchvision
 import torchvision.datasets as datasets
 import torchvision.models as models
 import torchvision.transforms as transforms
+# Move
+from geometry_msgs.msg import Twist
+
 
 class IgnisBotCollisionAvoidance(object):
 
-    def __init__(self, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw", ):
+    def __init__(self, csi_camera=True, plot_images=False, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw", best_model_name = "best_model.pth"):
 
         self._simulated_camera = simulated_camera
         self.WIDTH = 224
@@ -31,6 +35,7 @@ class IgnisBotCollisionAvoidance(object):
         self.free_count = 0
         self.block_count = 0
 
+
         # Create Paths for storing images collected
         rospy.loginfo("Getting Path to package...")
         self.collision_avoidance_pkg_path = rospkg.RosPack().get_path('jetbot_collision_avoidance_pkg')
@@ -39,6 +44,7 @@ class IgnisBotCollisionAvoidance(object):
         self.free_dir = os.path.join(self.collision_avoidance_pkg_path,'dataset/free')
 
         self.trained_models_path = os.path.join(self.collision_avoidance_pkg_path,'trained_models')
+        self._best_model_name = best_model_name
 
         # Movement Topics publishers
         self.camera_pan_publisher_topic_name = "/jetdog/camera_tilt_joint_position_controller/command"
@@ -119,15 +125,13 @@ class IgnisBotCollisionAvoidance(object):
 
         else:
             # Its the physical robot
-            import traitlets
-            import ipywidgets.widgets as widgets
-            from IPython.display import display
-            from jetbot import Camera, bgr8_to_jpeg
-
-            camera = Camera.instance(width=self.WIDTH, height=self.HEIGHT)
-            self.cv_image = widgets.Image(format='jpeg', width=self.WIDTH, height=self.HEIGHT)  # this width and height doesn't necessarily have to match the camera
-            camera_link = traitlets.dlink((camera, 'value'), (self.cv_image, 'value'), transform=bgr8_to_jpeg)
-            display(self.cv_image)
+            # TODO: This has to be tested and debuged
+            if csi_camera:
+                from jetcam.csi_camera import CSICamera
+                self.camera = CSICamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
+            else:
+                from jetcam.usb_camera import USBCamera
+                self.camera = USBCamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
 
         # we have this "try/except" statement because these next functions can throw an error if the directories exist already
         try:
@@ -203,13 +207,13 @@ class IgnisBotCollisionAvoidance(object):
             device = torch.device(device_to_use)
             model = model.to(device)
 
-            self.start_training_model(model,train_loader,test_loader, device, test_dataset, num_epochs,self.trained_models_path)
+            self.start_training_model(model,train_loader,test_loader, device, test_dataset, num_epochs,self.trained_models_path, self._best_model_name)
 
         else:
             rospy.logerr("Folder Datasets doesnt exist, please generate it."+str(self.dataset_dir))
 
 
-    def start_training_model(self, model, train_loader,test_loader, device, test_dataset, num_epochs = 30, trained_models_path=''):
+    def start_training_model(self, model, train_loader,test_loader, device, test_dataset, num_epochs = 30, trained_models_path='', best_model_name="best_model.pth"):
 
         NUM_EPOCHS = num_epochs
 
@@ -219,7 +223,7 @@ class IgnisBotCollisionAvoidance(object):
         if not trained_models_dir_exists:
             os.makedirs(trained_models_path)
 
-        BEST_MODEL_PATH = os.path.join(trained_models_path, "best_model.pth")
+        BEST_MODEL_PATH = os.path.join(trained_models_path, best_model_name)
         best_accuracy = 0.0
 
         rospy.loginfo("Start Optimiser...")
@@ -254,17 +258,164 @@ class IgnisBotCollisionAvoidance(object):
                 rospy.loginfo("Saving Better Model...DONE")
                 best_accuracy = test_accuracy
 
+    def start_collision_prediction(self, max_angular_speed, move_speed, device_to_use="cuda", csi_camera=True, plot_images=False, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw"):
+
+        self._max_angular_speed = max_angular_speed
+        self._move_speed = move_speed
+
+        self.cmd_vel_pub = rospy.Publisher("/cmd_vel", Twist, queue_size=1)
+
+        model = torchvision.models.alexnet(pretrained=False)
+        model.classifier[6] = torch.nn.Linear(model.classifier[6].in_features, 2)
+        # We load the weights of the bets model of the training
+        # We check if trained models folder dataset_dir_exists
+        best_model_file_path = os.path.join(self.trained_models_path, self._best_model_name)
+        rospy.loginfo("Checking there is the bet model file")
+
+        best_model_file_exists = os.path.isfile(best_model_file_path)
+        if best_model_file_exists:
+            model.load_state_dict(torch.load(best_model_file_path))
+            self.device = torch.device(device_to_use)
+            self.model = model.to(device)
+
+            # We have to preprocess images to adapt to the model Training
+            mean = 255.0 * np.array([0.485, 0.456, 0.406])
+            stdev = 255.0 * np.array([0.229, 0.224, 0.225])
+
+            self.normalize = torchvision.transforms.Normalize(mean, stdev)
+
+            if simulated_camera:
+                rospy.logwarn("Simulated Camera")
+                from cv_bridge import CvBridge, CvBridgeError
+                from sensor_msgs.msg import Image
+
+                self.cv_image = None
+
+                self.bridge_object = CvBridge()
+                self.image_sub = rospy.Subscriber(self._camera_topic,Image,self.camera_callback)
+
+                self.start_sim_collision_avoidance()
+
+            else:
+                if csi_camera:
+                    from jetcam.csi_camera import CSICamera
+                    self.camera = CSICamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
+                else:
+                    from jetcam.usb_camera import USBCamera
+                    self.camera = USBCamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
+
+                self.start_collision_avoidance()
+
+
+        else:
+            rospy.logerr("Weight Best model file doesnt exist="+str(best_model_file_path))
+
+
+    def start_sim_collision_avoidance(self):
+        rospy.loginfo("Starting SIM Loop...")
+        collision_avoidance_rate = rospy.Rate(5)
+        while not rospy.is_shutdown():
+            if self.cv_image is not None:
+                rospy.loginfo("Processing Image...")
+                before_seconds = rospy.get_time()
+                # We format image for neuralnetwork
+                x = self.pre_process_image(self.cv_image)
+                y = self.model(x)
+                # we apply the `softmax` function to normalize the output vector so it sums to 1 (which makes it a probability distribution)
+                y = F.softmax(y, dim=1)
+
+                prob_blocked = float(y.flatten()[0])
+
+                if prob_blocked < 0.5:
+                    rospy.loginfo("Move Fowards="+str(prob_blocked)+"< 0.5")
+                    self.move_robot(direction="forwards")
+                else:
+                    rospy.loginfo("Move Turn="+str(prob_blocked)+">= 0.5")
+                    self.move_robot(direction="turn")
+
+                after_seconds = rospy.get_time()
+                delta = after_seconds - before_seconds
+                rospy.loginfo("CPU Processing Done, Seconds Time="+str(delta))
+            collision_avoidance.sleep()
+
+        rospy.loginfo("Terminating Loop...")
+
+    def start_collision_avoidance(self):
+        rospy.loginfo("Starting Loop...")
+        self.camera.running = True
+        self.camera.observe(self.execute, names='value')
+        rospy.spin()
+        rospy.loginfo("Terminating Loop...")
+
+    def execute(self, change):
+
+        image = change['new']
+        before_seconds = rospy.get_time()
+        x = self.pre_process_image(image)
+        y = self.model(x)
+
+
+        # we apply the `softmax` function to normalize the output vector so it sums to 1 (which makes it a probability distribution)
+        y = F.softmax(y, dim=1)
+
+        prob_blocked = float(y.flatten()[0])
+
+        if prob_blocked < 0.5:
+            rospy.loginfo("Move Fowards="+str(prob_blocked)+"< 0.5")
+            self.move_robot(direction="forwards")
+        else:
+            rospy.loginfo("Move Turn="+str(prob_blocked)+">= 0.5")
+            self.move_robot(direction="turn")
+
+        after_seconds = rospy.get_time()
+        delta = after_seconds - before_seconds
+        rospy.loginfo("GPU Processing Done, Seconds Time="+str(delta))
+
+    def pre_process_image(self, camera_value):
+
+        x = camera_value
+        x = cv2.cvtColor(x, cv2.COLOR_BGR2RGB)
+        x = x.transpose((2, 0, 1))
+        x = torch.from_numpy(x).float()
+        x = self.normalize(x)
+        x = x.to(self.device)
+        x = x[None, ...]
+
+        # Draw New Image
+        if self._plot_images:
+            cv2.imshow("PeopleTracking", camera_value)
+            cv2.waitKey(1)
+
+        return x
+
+    def move_robot(self, direction):
+
+        if direction == "forwards":
+            self.move_cmd_vel(linear=self._move_speed,angular=0.0)
+
+        else:
+            self.move_cmd_vel(linear=0.0,angular=self._max_angular_speed)
+
+    def move_cmd_vel(self, linear,angular):
+        cmd_vel_obj = Twist()
+        cmd_vel_obj.linear.x = linear
+        cmd_vel_obj.angular.z = angular
+        self.cmd_vel_pub.publish(cmd_vel_obj)
 
 
 if __name__ == "__main__":
     rospy.init_node("collision_avoidance_training_test_node", log_level=rospy.INFO)
-    if len(sys.argv) < 5:
-        print("usage: collision_avoidance_training.py simulated_camera camera_pan_angle mode device_to_use")
+    if len(sys.argv) < 9:
+        print("usage: collision_avoidance_training.py simulated_camera camera_pan_angle mode device_to_use csi_camera plot_images max_angular_speed move_speed")
     else:
         simulated_camera = bool(sys.argv[1] == "true")
         camera_pan_angle = float(sys.argv[2])
         mode = sys.argv[3]
         device_to_use = sys.argv[4]
+        csi_camera = (sys.argv[5] == "true")
+        plot_images = (sys.argv[6] == "true")
+        max_angular_speed = float(sys.argv[7])
+        move_speed = float(sys.argv[8])
 
         ca_object = IgnisBotCollisionAvoidance( simulated_camera=simulated_camera,
                                                 camera_pan_angle= camera_pan_angle)
@@ -274,6 +425,15 @@ if __name__ == "__main__":
         elif mode == "train":
             rospy.loginfo("Started TRAINING")
             ca_object.start_training_collision_avoidance(device_to_use=device_to_use)
+        elif mode == "predict":
+            rospy.loginfo("Started Predicting")
+            ca_object.start_collision_prediction(max_angular_speed,
+                                                 move_speed,
+                                                 device_to_use=device_to_use,
+                                                 csi_camera=csi_camera,
+                                                 plot_images=plot_images,
+                                                 simulated_camera=simulated_camera,
+                                                 camera_pan_angle = camera_pan_angle):
         else:
             pass
 
