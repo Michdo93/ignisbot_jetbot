@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<launch>
+
+    <arg name="simulated_camera" default="true" />
+    <arg name="camera_pan_angle" default="-0.605" />
+    <arg name="mode" default="train" />
+    <arg name="device_to_use" default="cpu" />
+
+
+    <node   name="collision_avoidance_training_node"
+            pkg="jetbot_collision_avoidance_pkg"
+            type="collision_avoidance_training.py"
+            respawn="false"
+            output="screen"
+            args="$(arg max_angular_speed) $(arg move_speed) $(arg mode) $(arg device_to_use)">
+    </node>
+
+    <node   name="simplegui_node"
+            pkg="jetbot_collision_avoidance_pkg"
+            type="simplegui.py"
+            respawn="false"
+            output="screen"
+            args="">
+    </node>
+
+</launch>
