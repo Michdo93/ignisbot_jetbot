@@ -262,6 +262,7 @@ class IgnisBotCollisionAvoidance(object):
 
         self._max_angular_speed = max_angular_speed
         self._move_speed = move_speed
+        self._plot_images = plot_images
 
         self.cmd_vel_pub = rospy.Publisher("/cmd_vel", Twist, queue_size=1)
 
@@ -276,7 +277,7 @@ class IgnisBotCollisionAvoidance(object):
         if best_model_file_exists:
             model.load_state_dict(torch.load(best_model_file_path))
             self.device = torch.device(device_to_use)
-            self.model = model.to(device)
+            self.model = model.to(self.device)
 
             # We have to preprocess images to adapt to the model Training
             mean = 255.0 * np.array([0.485, 0.456, 0.406])
@@ -336,7 +337,7 @@ class IgnisBotCollisionAvoidance(object):
                 after_seconds = rospy.get_time()
                 delta = after_seconds - before_seconds
                 rospy.loginfo("CPU Processing Done, Seconds Time="+str(delta))
-            collision_avoidance.sleep()
+            collision_avoidance_rate.sleep()
 
         rospy.loginfo("Terminating Loop...")
 
@@ -369,7 +370,7 @@ class IgnisBotCollisionAvoidance(object):
 
         after_seconds = rospy.get_time()
         delta = after_seconds - before_seconds
-        rospy.loginfo("GPU Processing Done, Seconds Time="+str(delta))
+        #rospy.loginfo("GPU Processing Done, Seconds Time="+str(delta))
 
     def pre_process_image(self, camera_value):
 
@@ -420,7 +421,7 @@ if __name__ == "__main__":
         ca_object = IgnisBotCollisionAvoidance( simulated_camera=simulated_camera,
                                                 camera_pan_angle= camera_pan_angle)
         if mode == "get_data":
-            rosp.loginfo("Started GET DATA")
+            rospy.loginfo("Started GET DATA")
             ca_object.start_dataget_collision_avoidance()
         elif mode == "train":
             rospy.loginfo("Started TRAINING")
@@ -433,7 +434,7 @@ if __name__ == "__main__":
                                                  csi_camera=csi_camera,
                                                  plot_images=plot_images,
                                                  simulated_camera=simulated_camera,
-                                                 camera_pan_angle = camera_pan_angle):
+                                                 camera_pan_angle = camera_pan_angle)
         else:
             pass
 

@@ -20,6 +20,4 @@
             args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use) $(arg csi_camera) $(arg plot_images) $(arg max_angular_speed) $(arg move_speed)">
     </node>
 
-    <include file="$(find ignisbot_move_pkg)/launch/ignis_sim_drivers.launch"/>
-
 </launch>
