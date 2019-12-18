@@ -6,6 +6,10 @@
     <arg name="camera_pan_angle" default="-0.605" />
     <arg name="mode" default="train" />
     <arg name="device_to_use" default="cpu" />
+    <arg name="csi_camera" default="true" />
+    <arg name="plot_images" default="true" />
+    <arg name="max_angular_speed" default="0.2" />
+    <arg name="move_speed" default="0.1" />
 
 
     <node   name="collision_avoidance_training_node"
@@ -13,7 +17,7 @@
             type="collision_avoidance_training.py"
             respawn="false"
             output="screen"
-            args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use)">
+            args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use) $(arg csi_camera) $(arg plot_images) $(arg max_angular_speed) $(arg move_speed)">
     </node>
 
     <node   name="simplegui_node"
