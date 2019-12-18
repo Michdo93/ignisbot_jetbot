@@ -9,6 +9,14 @@ import rospkg
 from std_srvs.srv import SetBool, SetBoolRequest, SetBoolResponse
 import cv2
 from std_msgs.msg import Float64
+# Imports for TRaining
+import torch
+import torch.optim as optim
+import torch.nn.functional as F
+import torchvision
+import torchvision.datasets as datasets
+import torchvision.models as models
+import torchvision.transforms as transforms
 
 class IgnisBotCollisionAvoidance(object):
 
@@ -156,17 +164,11 @@ class IgnisBotCollisionAvoidance(object):
         self.init_start_data_collection()
         rospy.spin()
 
-    def start_training_collision_avoidance(self, device_to_use="cuda", num_epochs=30):
+    def start_training_collision_avoidance(self, device_to_use="cuda", num_epochs=30, num_workers=1):
 
-        import torch
-        import torch.optim as optim
-        import torch.nn.functional as F
-        import torchvision
-        import torchvision.datasets as datasets
-        import torchvision.models as models
-        import torchvision.transforms as transforms
 
-        dataset_dir_exists = os.path.isfile(self.dataset_dir)
+
+        dataset_dir_exists = os.path.isdir(self.dataset_dir)
         if dataset_dir_exists:
             dataset = datasets.ImageFolder(
                 self.dataset_dir,
@@ -184,14 +186,14 @@ class IgnisBotCollisionAvoidance(object):
                 train_dataset,
                 batch_size=16,
                 shuffle=True,
-                num_workers=4
+                num_workers=num_workers
             )
 
             test_loader = torch.utils.data.DataLoader(
                 test_dataset,
                 batch_size=16,
                 shuffle=True,
-                num_workers=4
+                num_workers=num_workers
             )
 
             # We load a pretrained model (with thousands of imges )to the transfer the learning to it
@@ -201,28 +203,32 @@ class IgnisBotCollisionAvoidance(object):
             device = torch.device(device_to_use)
             model = model.to(device)
 
-            self.start_straining_model(model,train_loader,test_loader,num_epochs,self.trained_models_path)
+            self.start_training_model(model,train_loader,test_loader, device, test_dataset, num_epochs,self.trained_models_path)
 
         else:
             rospy.logerr("Folder Datasets doesnt exist, please generate it."+str(self.dataset_dir))
 
 
-    def start_training_model(self, model, train_loader,test_loader, num_epochs = 30, trained_models_path=''):
+    def start_training_model(self, model, train_loader,test_loader, device, test_dataset, num_epochs = 30, trained_models_path=''):
 
         NUM_EPOCHS = num_epochs
 
         # We check if trained models folder dataset_dir_exists
-        trained_models_dir_exists = os.path.isfile(trained_models_path)
+        rospy.loginfo("Making directory for trained models")
+        trained_models_dir_exists = os.path.isdir(trained_models_path)
         if not trained_models_dir_exists:
             os.makedirs(trained_models_path)
 
         BEST_MODEL_PATH = os.path.join(trained_models_path, "best_model.pth")
         best_accuracy = 0.0
 
+        rospy.loginfo("Start Optimiser...")
         optimizer = optim.SGD(model.parameters(), lr=0.001, momentum=0.9)
+        rospy.loginfo("Start Optimiser...DONE")
 
         for epoch in range(NUM_EPOCHS):
 
+            rospy.loginfo("Start Train loader loop")
             for images, labels in iter(train_loader):
                 images = images.to(device)
                 labels = labels.to(device)
@@ -232,6 +238,7 @@ class IgnisBotCollisionAvoidance(object):
                 loss.backward()
                 optimizer.step()
 
+            rospy.loginfo("Start Test loader loop")
             test_error_count = 0.0
             for images, labels in iter(test_loader):
                 images = images.to(device)
@@ -242,7 +249,9 @@ class IgnisBotCollisionAvoidance(object):
             test_accuracy = 1.0 - float(test_error_count) / float(len(test_dataset))
             rospy.loginfo('%d: %f' % (epoch, test_accuracy))
             if test_accuracy > best_accuracy:
+                rospy.loginfo("Saving Better Model...")
                 torch.save(model.state_dict(), BEST_MODEL_PATH)
+                rospy.loginfo("Saving Better Model...DONE")
                 best_accuracy = test_accuracy
 
 
@@ -263,7 +272,7 @@ if __name__ == "__main__":
             rosp.loginfo("Started GET DATA")
             ca_object.start_dataget_collision_avoidance()
         elif mode == "train":
-            rosp.loginfo("Started TRAINING")
+            rospy.loginfo("Started TRAINING")
             ca_object.start_training_collision_avoidance(device_to_use=device_to_use)
         else:
             pass
