@@ -10,6 +10,9 @@
     <arg name="plot_images" default="true" />
     <arg name="max_angular_speed" default="0.2" />
     <arg name="move_speed" default="0.1" />
+    <arg name="num_epochs" default="30" />
+    <arg name="workers" default="1" />
+    <arg name="batch_size" default="16" />
 
 
     <node   name="collision_avoidance_training_node"
@@ -17,7 +20,7 @@
             type="collision_avoidance_training.py"
             respawn="false"
             output="screen"
-            args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use) $(arg csi_camera) $(arg plot_images) $(arg max_angular_speed) $(arg move_speed)">
+            args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use) $(arg csi_camera) $(arg plot_images) $(arg max_angular_speed) $(arg move_speed) $(num_epochs) $(arg workers) $(arg batch_size)">
     </node>
 
     <node   name="simplegui_node"

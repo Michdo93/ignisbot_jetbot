@@ -179,9 +179,13 @@ class IgnisBotCollisionAvoidance(object):
         else:
             rospy.spin()
 
-    def start_training_collision_avoidance(self, device_to_use="cuda", num_epochs=30, num_workers=1):
+    def start_training_collision_avoidance(self, device_to_use="cuda", num_epochs=30, num_workers=1, batch_size=16 ):
 
 
+        rospy.logwarn("NUMBER OF WORKERS=="+str(num_workers))
+        if device_to_use == "cpu":
+            if num_workers > 1:
+                rospy.logerr("NUMBER OF WORKERS=="+str(num_workers)+" Bigger than 1, and using cpu, you ight have issues if shared memory isnt enough")
 
         dataset_dir_exists = os.path.isdir(self.dataset_dir)
         if dataset_dir_exists:
@@ -199,14 +203,14 @@ class IgnisBotCollisionAvoidance(object):
 
             train_loader = torch.utils.data.DataLoader(
                 train_dataset,
-                batch_size=16,
+                batch_size=batch_size,
                 shuffle=True,
                 num_workers=num_workers
             )
 
             test_loader = torch.utils.data.DataLoader(
                 test_dataset,
-                batch_size=16,
+                batch_size=batch_size,
                 shuffle=True,
                 num_workers=num_workers
             )
@@ -224,7 +228,7 @@ class IgnisBotCollisionAvoidance(object):
             rospy.logerr("Folder Datasets doesnt exist, please generate it."+str(self.dataset_dir))
 
 
-    def start_training_model(self, model, train_loader,test_loader, device, test_dataset, num_epochs = 30, trained_models_path='', best_model_name="best_model.pth"):
+    def start_training_model(self, model, train_loader,test_loader, device, test_dataset, num_epochs, trained_models_path='', best_model_name="best_model.pth"):
 
         NUM_EPOCHS = num_epochs
 
@@ -435,8 +439,17 @@ if __name__ == "__main__":
             rospy.loginfo("Started GET DATA")
             ca_object.start_dataget_collision_avoidance()
         elif mode == "train":
-            rospy.loginfo("Started TRAINING")
-            ca_object.start_training_collision_avoidance(device_to_use=device_to_use)
+            if len(sys.argv) < 12:
+                print("usage: collision_avoidance_training.py simulated_camera camera_pan_angle mode device_to_use csi_camera plot_images max_angular_speed move_speed num_epochs workers batch_size")
+            else:
+                rospy.loginfo("Started TRAINING")
+                num_epochs = int(float(sys.argv[9]))
+                workers = int(float(sys.argv[10]))
+                batch_size = int(float(sys.argv[11]))
+                ca_object.start_training_collision_avoidance(device_to_use = device_to_use,
+                                                            num_epochs=30,
+                                                             num_workers=workers,
+                                                             batch_size=batch_size)
         elif mode == "predict":
             rospy.loginfo("Started Predicting")
             ca_object.start_collision_prediction(max_angular_speed,
