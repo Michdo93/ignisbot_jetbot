@@ -158,8 +158,9 @@ class IgnisBotCollisionAvoidance(object):
             if self._simulated_camera:
                 cv2.imwrite(image_path, self.cv_image)
             else:
-                f.write(self.cv_image.value)
+                #f.write(self.cv_image.value)
                 #f.write(self.cv_image)
+                cv2.imwrite(image_path, self.cv_image)
 
         return image_path
 
