@@ -52,7 +52,8 @@ class IgnisBotCollisionAvoidance(object):
         self._check_pub_connection(self.camera_tilt_pub)
         self.reset_camera_pan()
 
-        s = rospy.Service('/ignisbot/collision_avoidance_datacollection', SetBool, self.handle_ca_signal)
+        rospy.loginfo("Init IgnisBotCollisionAvoidance done...")
+        
 
 
     def _check_pub_connection(self, publisher_object):
@@ -111,6 +112,8 @@ class IgnisBotCollisionAvoidance(object):
             print(e)
 
     def init_start_data_collection(self):
+
+        s = rospy.Service('/ignisbot/collision_avoidance_datacollection', SetBool, self.handle_ca_signal)
 
         if self._simulated_camera:
 
