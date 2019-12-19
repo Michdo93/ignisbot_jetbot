@@ -140,6 +140,17 @@ class IgnisBotCollisionAvoidance(object):
         except FileExistsError:
             rospy.logerr('Directories not created because they already exist')
 
+    def start_collision_avoidance_dataollection(self):
+        rospy.loginfo("Starting Real IgnisBot Data collection Loop...")
+        self.camera.running = True
+        self.camera.observe(self.execute_datacolection, names='value')
+        rospy.spin()
+        rospy.loginfo("Terminating Loop...")
+
+    def execute_datacolection(self, change):
+        # We update cv_image with the latest image value
+        self.cv_image = change['new']
+        
 
     def save_snapshot(self, directory):
         image_path = os.path.join(directory, str(uuid1()) + '.jpg')
@@ -147,7 +158,8 @@ class IgnisBotCollisionAvoidance(object):
             if self._simulated_camera:
                 cv2.imwrite(image_path, self.cv_image)
             else:
-                f.write(self.cv_image.value)
+                #f.write(self.cv_image.value)
+                f.write(self.cv_image)
 
         return image_path
 
@@ -166,7 +178,10 @@ class IgnisBotCollisionAvoidance(object):
 
     def start_dataget_collision_avoidance(self):
         self.init_start_data_collection()
-        rospy.spin()
+        if not self._simulated_camera:
+
+        else:
+            rospy.spin()
 
     def start_training_collision_avoidance(self, device_to_use="cuda", num_epochs=30, num_workers=1):
 
