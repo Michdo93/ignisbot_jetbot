@@ -155,12 +155,7 @@ class IgnisBotCollisionAvoidance(object):
     def save_snapshot(self, directory):
         image_path = os.path.join(directory, str(uuid1()) + '.jpg')
         with open(image_path, 'wb') as f:
-            if self._simulated_camera:
-                cv2.imwrite(image_path, self.cv_image)
-            else:
-                #f.write(self.cv_image.value)
-                #f.write(self.cv_image)
-                cv2.imwrite(image_path, self.cv_image)
+            cv2.imwrite(image_path, self.cv_image)            
 
         return image_path
 
