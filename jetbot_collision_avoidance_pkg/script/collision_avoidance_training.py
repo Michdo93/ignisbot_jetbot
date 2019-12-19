@@ -44,16 +44,16 @@ class IgnisBotCollisionAvoidance(object):
         self.free_dir = os.path.join(self.collision_avoidance_pkg_path,'dataset/free')
 
         self.trained_models_path = os.path.join(self.collision_avoidance_pkg_path,'trained_models')
-        self._best_model_name = best_model_name
+        self._best_model_name = best_model_name        
 
+        rospy.loginfo("Init IgnisBotCollisionAvoidance done...")
+        
+    def start_camera_servo(self):
         # Movement Topics publishers
         self.camera_pan_publisher_topic_name = "/jetdog/camera_tilt_joint_position_controller/command"
         self.camera_tilt_pub = rospy.Publisher(self.camera_pan_publisher_topic_name, Float64, queue_size=1)
         self._check_pub_connection(self.camera_tilt_pub)
         self.reset_camera_pan()
-
-        rospy.loginfo("Init IgnisBotCollisionAvoidance done...")
-        
 
 
     def _check_pub_connection(self, publisher_object):
@@ -112,6 +112,8 @@ class IgnisBotCollisionAvoidance(object):
             print(e)
 
     def init_start_data_collection(self):
+
+        self.start_camera_servo()
 
         s = rospy.Service('/ignisbot/collision_avoidance_datacollection', SetBool, self.handle_ca_signal)
 
@@ -277,6 +279,8 @@ class IgnisBotCollisionAvoidance(object):
                 best_accuracy = test_accuracy
 
     def start_collision_prediction(self, max_angular_speed, move_speed, device_to_use="cuda", csi_camera=True, plot_images=False, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw"):
+
+        self.start_camera_servo()
 
         self._max_angular_speed = max_angular_speed
         self._move_speed = move_speed
