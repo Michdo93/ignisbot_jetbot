@@ -179,7 +179,7 @@ class IgnisBotCollisionAvoidance(object):
     def start_dataget_collision_avoidance(self):
         self.init_start_data_collection()
         if not self._simulated_camera:
-
+            self.start_collision_avoidance_dataollection()
         else:
             rospy.spin()
 
