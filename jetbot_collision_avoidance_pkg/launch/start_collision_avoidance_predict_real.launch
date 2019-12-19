@@ -5,7 +5,7 @@
     <arg name="simulated_camera" default="false" />
     <arg name="camera_pan_angle" default="-0.605" />
     <arg name="mode" default="predict" />
-    <arg name="device_to_use" default="gpu" />
+    <arg name="device_to_use" default="cuda" />
     <arg name="csi_camera" default="true" />
     <arg name="plot_images" default="false" />
     <arg name="max_angular_speed" default="1.2" />

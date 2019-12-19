@@ -459,8 +459,8 @@ if __name__ == "__main__":
                                                              batch_size=batch_size)
         elif mode == "predict":
             rospy.loginfo("Started Predicting")
-            ca_object.start_collision_prediction(max_angular_speed,
-                                                 move_speed,
+            ca_object.start_collision_prediction(max_angular_speed=max_angular_speed,
+                                                 move_speed=move_speed,
                                                  device_to_use=device_to_use,
                                                  csi_camera=csi_camera,
                                                  plot_images=plot_images,
