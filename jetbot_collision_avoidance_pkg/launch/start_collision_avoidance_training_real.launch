@@ -20,7 +20,7 @@
             type="collision_avoidance_training.py"
             respawn="false"
             output="screen"
-            args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use) $(arg csi_camera) $(arg plot_images) $(arg max_angular_speed) $(arg move_speed) $(num_epochs) $(arg workers) $(arg batch_size)">
+            args="$(arg simulated_camera) $(arg camera_pan_angle) $(arg mode) $(arg device_to_use) $(arg csi_camera) $(arg plot_images) $(arg max_angular_speed) $(arg move_speed) $(arg num_epochs) $(arg workers) $(arg batch_size)">
     </node>
 
     <node   name="simplegui_node"
