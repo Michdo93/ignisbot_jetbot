@@ -6,10 +6,16 @@ from uuid import uuid1
 # ROS imports
 import rospy
 import rospkg
+from std_msgs.msg import Float64
+# Move
+from geometry_msgs.msg import Twist
 from std_srvs.srv import SetBool, SetBoolRequest, SetBoolResponse
+from sensor_msgs.msg import Image
+# Fix to avoid bug that ros kinetic has
+sys.path.remove('/opt/ros/kinetic/lib/python2.7/dist-packages')
 import cv2
 import numpy as np
-from std_msgs.msg import Float64
+
 # Imports for TRaining
 import torch
 import torch.optim as optim
@@ -18,14 +24,16 @@ import torchvision
 import torchvision.datasets as datasets
 import torchvision.models as models
 import torchvision.transforms as transforms
-# Move
-from geometry_msgs.msg import Twist
+
 
 
 class IgnisBotCollisionAvoidance(object):
 
-    def __init__(self, csi_camera=True, plot_images=False, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw", best_model_name = "best_model.pth"):
+    def __init__(self, device_to_use = "cuda", csi_camera=True, plot_images=False, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw", best_model_name = "best_model.pth"):
 
+        self._device_to_use = device_to_use
+        self._csi_camera = csi_camera
+        self._plot_images = plot_images
         self._simulated_camera = simulated_camera
         self.WIDTH = 224
         self.HEIGHT = 224
@@ -44,10 +52,10 @@ class IgnisBotCollisionAvoidance(object):
         self.free_dir = os.path.join(self.collision_avoidance_pkg_path,'dataset/free')
 
         self.trained_models_path = os.path.join(self.collision_avoidance_pkg_path,'trained_models')
-        self._best_model_name = best_model_name        
+        self._best_model_name = best_model_name
 
         rospy.loginfo("Init IgnisBotCollisionAvoidance done...")
-        
+
     def start_camera_servo(self):
         # Movement Topics publishers
         self.camera_pan_publisher_topic_name = "/jetdog/camera_tilt_joint_position_controller/command"
@@ -98,11 +106,6 @@ class IgnisBotCollisionAvoidance(object):
 
         return response
 
-    def start_collision_avoidance_loop(self):
-
-        while not rospy.is_shutdown():
-            time.sleep(0.5)
-
     def camera_callback(self,data):
 
         try:
@@ -131,7 +134,7 @@ class IgnisBotCollisionAvoidance(object):
         else:
             # Its the physical robot
             # TODO: This has to be tested and debuged
-            if csi_camera:
+            if self._csi_camera:
                 from jetcam.csi_camera import CSICamera
                 self.camera = CSICamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
             else:
@@ -145,7 +148,7 @@ class IgnisBotCollisionAvoidance(object):
         except FileExistsError:
             rospy.logerr('Directories not created because they already exist')
 
-    def start_collision_avoidance_dataollection(self):
+    def start_collision_avoidance_data_collection(self):
         rospy.loginfo("Starting Real IgnisBot Data collection Loop...")
         self.camera.running = True
         self.camera.observe(self.execute_datacolection, names='value')
@@ -155,12 +158,12 @@ class IgnisBotCollisionAvoidance(object):
     def execute_datacolection(self, change):
         # We update cv_image with the latest image value
         self.cv_image = change['new']
-        
+
 
     def save_snapshot(self, directory):
         image_path = os.path.join(directory, str(uuid1()) + '.jpg')
         with open(image_path, 'wb') as f:
-            cv2.imwrite(image_path, self.cv_image)            
+            cv2.imwrite(image_path, self.cv_image)
 
         return image_path
 
@@ -180,15 +183,15 @@ class IgnisBotCollisionAvoidance(object):
     def start_dataget_collision_avoidance(self):
         self.init_start_data_collection()
         if not self._simulated_camera:
-            self.start_collision_avoidance_dataollection()
+            self.start_collision_avoidance_data_collection()
         else:
             rospy.spin()
 
-    def start_training_collision_avoidance(self, device_to_use="cuda", num_epochs=30, num_workers=1, batch_size=16 ):
+    def start_training_collision_avoidance(self, num_epochs=30, num_workers=1, batch_size=16 ):
 
 
         rospy.logwarn("NUMBER OF WORKERS=="+str(num_workers))
-        if device_to_use == "cpu":
+        if self._device_to_use == "cpu":
             if num_workers > 1:
                 rospy.logerr("NUMBER OF WORKERS=="+str(num_workers)+" Bigger than 1, and using cpu, you ight have issues if shared memory isnt enough")
 
@@ -224,7 +227,7 @@ class IgnisBotCollisionAvoidance(object):
             model = models.alexnet(pretrained=True)
             # We add a blanc layer with only two outputs : free or blocked
             model.classifier[6] = torch.nn.Linear(model.classifier[6].in_features, 2)
-            device = torch.device(device_to_use)
+            device = torch.device(self._device_to_use)
             model = model.to(device)
 
             self.start_training_model(model,train_loader,test_loader, device, test_dataset, num_epochs,self.trained_models_path, self._best_model_name)
@@ -278,13 +281,12 @@ class IgnisBotCollisionAvoidance(object):
                 rospy.loginfo("Saving Better Model...DONE")
                 best_accuracy = test_accuracy
 
-    def start_collision_prediction(self, max_angular_speed, move_speed, device_to_use="cuda", csi_camera=True, plot_images=False, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw"):
+    def start_collision_prediction(self, max_angular_speed, move_speed, simulated_camera=False, camera_pan_angle = -0.605, camera_topic = "/jetdog/cam/image_raw"):
 
         self.start_camera_servo()
 
         self._max_angular_speed = max_angular_speed
         self._move_speed = move_speed
-        self._plot_images = plot_images
 
         self.cmd_vel_pub = rospy.Publisher("/cmd_vel", Twist, queue_size=1)
 
@@ -293,12 +295,12 @@ class IgnisBotCollisionAvoidance(object):
         # We load the weights of the bets model of the training
         # We check if trained models folder dataset_dir_exists
         best_model_file_path = os.path.join(self.trained_models_path, self._best_model_name)
-        rospy.loginfo("Checking there is the bet model file")
+        rospy.loginfo("Checking there is the better model file")
 
         best_model_file_exists = os.path.isfile(best_model_file_path)
         if best_model_file_exists:
             model.load_state_dict(torch.load(best_model_file_path))
-            self.device = torch.device(device_to_use)
+            self.device = torch.device(self._device_to_use)
             self.model = model.to(self.device)
 
             # We have to preprocess images to adapt to the model Training
@@ -310,7 +312,7 @@ class IgnisBotCollisionAvoidance(object):
             if simulated_camera:
                 rospy.logwarn("Simulated Camera")
                 from cv_bridge import CvBridge, CvBridgeError
-                from sensor_msgs.msg import Image
+
 
                 self.cv_image = None
 
@@ -320,7 +322,7 @@ class IgnisBotCollisionAvoidance(object):
                 self.start_sim_collision_avoidance()
 
             else:
-                if csi_camera:
+                if self._csi_camera:
                     from jetcam.csi_camera import CSICamera
                     self.camera = CSICamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
                 else:
@@ -406,7 +408,7 @@ class IgnisBotCollisionAvoidance(object):
 
         # Draw New Image
         if self._plot_images:
-            cv2.imshow("PeopleTracking", camera_value)
+            cv2.imshow("CollisionAvoid", camera_value)
             cv2.waitKey(1)
 
         return x
@@ -440,7 +442,10 @@ if __name__ == "__main__":
         max_angular_speed = float(sys.argv[7])
         move_speed = float(sys.argv[8])
 
-        ca_object = IgnisBotCollisionAvoidance( simulated_camera=simulated_camera,
+        ca_object = IgnisBotCollisionAvoidance( device_to_use=device_to_use,
+                                                csi_camera=csi_camera,
+                                                plot_images=plot_images,
+                                                simulated_camera=simulated_camera,
                                                 camera_pan_angle= camera_pan_angle)
         if mode == "get_data":
             rospy.loginfo("Started GET DATA")
@@ -453,19 +458,16 @@ if __name__ == "__main__":
                 num_epochs = int(float(sys.argv[9]))
                 workers = int(float(sys.argv[10]))
                 batch_size = int(float(sys.argv[11]))
-                ca_object.start_training_collision_avoidance(device_to_use = device_to_use,
-                                                            num_epochs=30,
+                ca_object.start_training_collision_avoidance(num_epochs=30,
                                                              num_workers=workers,
                                                              batch_size=batch_size)
         elif mode == "predict":
             rospy.loginfo("Started Predicting")
             ca_object.start_collision_prediction(max_angular_speed=max_angular_speed,
                                                  move_speed=move_speed,
-                                                 device_to_use=device_to_use,
-                                                 csi_camera=csi_camera,
-                                                 plot_images=plot_images,
                                                  simulated_camera=simulated_camera,
                                                  camera_pan_angle = camera_pan_angle)
         else:
             pass
+
 
