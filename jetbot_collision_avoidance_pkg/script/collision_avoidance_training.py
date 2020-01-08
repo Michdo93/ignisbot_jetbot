@@ -12,7 +12,7 @@ from geometry_msgs.msg import Twist
 from std_srvs.srv import SetBool, SetBoolRequest, SetBoolResponse
 from sensor_msgs.msg import Image
 # Fix to avoid bug that ros kinetic has
-sys.path.remove('/opt/ros/kinetic/lib/python2.7/dist-packages')
+#sys.path.remove('/opt/ros/kinetic/lib/python2.7/dist-packages')
 import cv2
 import numpy as np
 
@@ -292,7 +292,7 @@ class IgnisBotCollisionAvoidance(object):
 
         model = torchvision.models.alexnet(pretrained=False)
         model.classifier[6] = torch.nn.Linear(model.classifier[6].in_features, 2)
-        # We load the weights of the bets model of the training
+        # We load the weights of the best model of the training
         # We check if trained models folder dataset_dir_exists
         best_model_file_path = os.path.join(self.trained_models_path, self._best_model_name)
         rospy.loginfo("Checking there is the better model file")
@@ -360,7 +360,10 @@ class IgnisBotCollisionAvoidance(object):
 
                 after_seconds = rospy.get_time()
                 delta = after_seconds - before_seconds
-                rospy.loginfo("CPU Processing Done, Seconds Time="+str(delta))
+                if self._device_to_use == "cuda":
+                    rospy.loginfo("CUDA-GPU Processing Done, Seconds Time="+str(delta))
+                else:
+                    rospy.loginfo("CPU Processing Done, Seconds Time="+str(delta))
             collision_avoidance_rate.sleep()
 
         rospy.loginfo("Terminating Loop...")
