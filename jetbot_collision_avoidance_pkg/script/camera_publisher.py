@@ -6,6 +6,7 @@ from sensor_msgs.msg import Image
 # Fix to avoid bug that ros kinetic has
 #sys.path.remove('/opt/ros/kinetic/lib/python2.7/dist-packages')
 import cv2
+from cv_bridge import CvBridge
 
 
 class CameraIgnis(object):
@@ -39,6 +40,10 @@ class CameraIgnis(object):
         else:
             from jetcam.usb_camera import USBCamera
             self.camera = USBCamera(width=self.WIDTH, height=self.HEIGHT, capture_fps=30)
+        
+        self.bridge = CvBridge()
+
+        self.camera_pub = rospy.Publisher(self._camera_topic, Image, queue_size=1)
 
     def execute_datacolection(self, change):
         # We update cv_image with the latest image value
@@ -46,6 +51,11 @@ class CameraIgnis(object):
         if self._plot_images:
             cv2.imshow("CollisionAvoid", self.cv_image)
             cv2.waitKey(1)
+            cv2.destroyAllWindows()       
+        
+        image_message = self.bridge.cv2_to_imgmsg(self.cv_image, encoding="passthrough")
+
+        self.camera_pub.publish(image_message)
 
 
 if __name__ == "__main__":
