@@ -61,7 +61,7 @@ class CameraIgnis(object):
 if __name__ == "__main__":
     rospy.init_node("ame_pub_node", log_level=rospy.INFO)
     csi_camera = True
-    plot_images = True
+    plot_images = False
 
     ca_object = CameraIgnis( csi_camera=csi_camera,
                             plot_images=plot_images)
