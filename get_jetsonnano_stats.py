@@ -20,9 +20,8 @@
 # THE SOFTWARE.
 import time
 
-from jetbot.utils.utils import get_ip_address
+from utils import get_ip_address
 from jetbot import ads1115
-from jetbot import ina219
 import os
 import subprocess
 
@@ -31,12 +30,6 @@ if(adress=='48\n'):
     ads = ads1115.ADS1115()
 else:
     ads = None
-
-adress = os.popen("i2cdetect -y -r 1 0x41 0x41 | egrep '41' | awk '{print $2}'").read()
-if(adress=='41\n'):
-    ina = ina219.INA219(addr=0x41)
-else:
-    ina = None
 
 Charge = False
 
@@ -69,35 +62,7 @@ while True:
     Disk = subprocess.check_output(cmd, shell = True )
 
     # Write two lines of text. 
-    if(ina != None):
-        print("INA FOUND="+str(ina))
-
-        if ip_address('eth0') is not None:
-            print('IP: ' + str(ip_address('eth0')))
-        elif ip_address('wlan0') is not None:
-            print('IP: ' + str(ip_address('wlan0')))
-        else:
-            print('IP: not available')
-
-        bus_voltage = ina.getBusVoltage_V()        # voltage on V- (load side)
-        current = ina.getCurrent_mA()              # current in mA
-        p = bus_voltage/12.6*100
-        if(p > 100):p = 100
-        if(current > 30):
-            Charge = not Charge
-        else:
-            Charge = False
-
-        if(Charge == False):
-            print('CHARGING...')
-        else:
-            print('*CHARGED*')
-        print(("%.1fV")%bus_voltage + ("  %.2fA")%(current/1000) + ("  %2.0f%%")%p)    
-        print(str(MemUsage.decode('utf-8')))
-        print(str(Disk.decode('utf-8')))
-    elif(ads != None):
-        print("ADS FOUND="+str(ina))
-
+    if(ads != None):
         value=ads.readVoltage(4)/1000.0
         print("eth0: " + str(get_ip_address('eth0')))
         print("wlan0: " + str(get_ip_address('wlan0')))
